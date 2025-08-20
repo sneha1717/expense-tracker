@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Personal Finance Dashboard — Final</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    
+    :root{
+      --bg:#071022; --panel:#0b1220; --muted:#9aa6b2; --text:#e6eef6;
+      --accent-a:#60a5fa; --accent-b:#22d3ee; --ok:#34d399; --warn:#f59e0b; --err:#f87171;
+      --card-radius:14px; --card-pad:14px; --border:1px solid rgba(255,255,255,0.04);
+      --glass: rgba(255,255,255,0.02);
+    }
+    :root.light{
+      --bg:#f5f7fb; --panel:#ffffff; --muted:#536270; --text:#0b1724;
+      --accent-a:#2563eb; --accent-b:#06b6d4; --card-radius:12px; --glass: rgba(11,23,36,0.02);
+      --border:1px solid rgba(11,23,36,0.06);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;color:var(--text);background:linear-gradient(180deg,var(--bg),#04101a 70%);}
+    a{color:inherit;text-decoration:none}
+
+    /* Layout */
+    .app{display:grid;grid-template-columns:260px 1fr;grid-template-rows:64px 1fr;grid-template-areas:"sidebar header" "sidebar main";height:100vh;gap:0}
+    header{grid-area:header;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:linear-gradient(90deg,rgba(255,255,255,0.02),rgba(0,0,0,0.05));border-bottom:var(--border);backdrop-filter:blur(6px)}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:10px;background:radial-gradient(circle at 20% 20%,var(--accent-a),var(--accent-b));box-shadow:0 8px 26px rgba(34,211,238,0.08);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .brand h1{font-size:16px;margin:0}
+    .brand p{margin:0;font-size:12px;color:var(--muted)}
+
+    .header-actions{display:flex;gap:8px;align-items:center}
+    .btn{background:var(--panel);border:var(--border);padding:8px 12px;border-radius:10px;color:var(--text);cursor:pointer;font-weight:600}
+    .btn:active{transform:translateY(1px)}
+    input[type=file]{display:none}
+
+    aside{grid-area:sidebar;padding:18px;background:linear-gradient(180deg,var(--panel),#061425);border-right:var(--border);overflow:auto}
+    nav{display:flex;flex-direction:column;gap:8px}
+    .nav-item{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;color:var(--text);cursor:pointer}
+    .nav-item:hover{background:var(--glass)}
+    .nav-item.active{box-shadow:0 0 0 3px rgba(96,165,250,0.08);border-radius:12px;background:linear-gradient(90deg,rgba(96,165,250,0.03),transparent)}
+
+    main{grid-area:main;padding:18px;overflow:auto}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(0,0,0,0.03));border:var(--border);border-radius:var(--card-radius);padding:var(--card-pad);box-shadow:0 8px 30px rgba(2,6,23,0.5)}
+    h2{margin:0 0 8px 0;font-size:16px}
+
+    /* Quick stats */
+    .stats{grid-column:span 12;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .stat-card{display:flex;flex-direction:column;gap:8px;padding:14px}
+    .stat-card .num{font-weight:800;font-size:20px}
+    .muted{color:var(--muted);font-size:13px}
+
+    /* Form */
+    form{display:grid;gap:12px}
+    .row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+    .col-2{grid-column:span 2}
+    .col-3{grid-column:span 3}
+    .col-6{grid-column:span 6}
+    label{font-size:12px;color:var(--muted);margin-bottom:6px;display:block}
+    input,select,textarea{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:var(--text);outline:none}
+    textarea{min-height:70px}
+
+    /* Table */
+    .table-container{overflow:auto;border-radius:10px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.03);font-size:13px}
+    thead th{position:sticky;top:0;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(0,0,0,0.02))}
+    tr:hover td{background:linear-gradient(90deg,rgba(255,255,255,0.01),transparent)}
+
+    /* Charts */
+    .chart-row{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:8px}
+    .chart-box{background:transparent;padding:10px;border-radius:10px}
+    canvas{width:100%!important;height:300px!important}
+
+    /* Goals */
+    .progress{height:12px;background:rgba(255,255,255,0.03);border-radius:999px;overflow:hidden}
+    .progress > span{display:block;height:100%;background:linear-gradient(90deg,var(--accent-a),var(--accent-b));transition:width 700ms cubic-bezier(.2,.8,.2,1)}
+
+    /* Responsive */
+    @media (max-width:980px){
+      .app{grid-template-columns:1fr;grid-template-areas:"header" "main"}
+      aside{position:fixed;inset:64px 0 0 0;transform:translateX(-110%);transition:transform .25s ease;z-index:60;padding:12px}
+      aside.open{transform:translateX(0)}
+      .menu-toggle{display:inline-flex}
+      .grid{grid-template-columns:repeat(6,1fr)}
+      .stats{grid-template-columns:repeat(1,1fr)}
+      .chart-row{grid-template-columns:repeat(1,1fr)}
+      .row{grid-template-columns:repeat(2,1fr)}
+      .col-2,.col-3,.col-6{grid-column:span 2}
+    }
+
+    /* small niceties */
+    .muted-small{font-size:12px;color:var(--muted)}
+    .right{display:flex;gap:8px;align-items:center}
+    .tag{background:rgba(255,255,255,0.02);padding:6px 10px;border-radius:999px;font-size:12px;color:var(--muted)}
+    .hidden{display:none}
+    .center{text-align:center}
+
+    
+  </style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <header>
+      <div class="brand">
+        <div class="logo">FV</div>
+        <div>
+          <h1>Finance Visualizer</h1>
+          <p class="muted">Track • Visualize • Achieve</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="btn menu-toggle" id="menuBtn">☰</button>
+        <button class="btn" id="demoBtn" title="Load demo data">✨ Demo</button>
+        <button class="btn" id="exportBtn">📤 Export</button>
+        <label class="btn" for="importFile" title="Import JSON/CSV">📥 Import</label>
+        <input type="file" id="importFile" accept=".json,.csv" />
+      </div>
+    </header>
+
+    <aside id="sidebar">
+      <nav>
+        <div class="nav-item active" data-view="dashboard">🏠 Dashboard</div>
+        <div class="nav-item" data-view="transactions">📋 Transactions</div>
+        <div class="nav-item" data-view="reports">📊 Reports</div>
+        <div class="nav-item" data-view="goals">🎯 Goals</div>
+        <div class="nav-item" data-view="settings">⚙️ Settings</div>
+        <hr style="border:none;height:1px;background:rgba(255,255,255,0.02);margin:12px 0">
+        <div class="muted-small">Shortcuts</div>
+        <div class="nav-item" id="openImport">📥 Import</div>
+        <div class="nav-item" id="openExport">📤 Export</div>
+      </nav>
+    </aside>
+
+    <main>
+      <div class="grid" id="viewContainer">
+        <!-- DASHBOARD -->
+        <section id="dashboard" class="card" style="grid-column:span 12">
+          <h2>Quick Overview</h2>
+          <div class="stats">
+            <div class="card stat-card">
+              <div class="muted">Total Income</div>
+              <div class="num" id="incomeTotal">₹0.00</div>
+              <div class="muted-small">Sum of all income</div>
+            </div>
+            <div class="card stat-card">
+              <div class="muted">Total Expenses</div>
+              <div class="num" id="expenseTotal">₹0.00</div>
+              <div class="muted-small">Sum of all expenses</div>
+            </div>
+            <div class="card stat-card">
+              <div class="muted">Current Savings</div>
+              <div class="num" id="savingsTotal">₹0.00</div>
+              <div class="muted-small">Income − Expenses</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:12px;margin-top:12px">
+            <div class="card" style="grid-column:span 6">
+              <h2>Add Transaction</h2>
+              <form id="txForm">
+                <div class="row">
+                  <div class="col-2">
+                    <label>Type</label>
+                    <select id="txType"><option value="income">Income</option><option value="expense">Expense</option></select>
+                  </div>
+                  <div class="col-2">
+                    <label>Category</label>
+                    <select id="txCategory"><option>Salary</option><option>Food</option><option>Rent</option><option>Travel</option><option>Shopping</option><option>Utilities</option><option>Other</option></select>
+                  </div>
+                  <div class="col-2">
+                    <label>Amount (₹)</label>
+                    <input id="txAmount" type="number" step="0.01" min="0" />
+                  </div>
+                  <div class="col-2">
+                    <label>Date</label>
+                    <input id="txDate" type="date" />
+                  </div>
+                  <div class="col-4">
+                    <label>Note</label>
+                    <input id="txNote" placeholder="Optional description" />
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+                  <button class="btn" type="button" id="txReset">Reset</button>
+                  <button class="btn" type="submit">Add Transaction</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card" style="grid-column:span 6">
+              <h2>Mini Reports</h2>
+              <div class="muted-small">Quick glance of recent activity</div>
+              <div style="margin-top:12px">
+                <div class="chart-row">
+                  <div class="chart-box card">
+                    <div class="muted-small">Expenses by Category</div>
+                    <canvas id="miniCategory"></canvas>
+                  </div>
+                  <div class="chart-box card">
+                    <div class="muted-small">Income vs Expense (Monthly)</div>
+                    <canvas id="miniMonthly"></canvas>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="grid-column:span 12">
+              <h2>Recent Transactions</h2>
+              <div class="table-container" style="margin-top:8px">
+                <table id="recentTable">
+                  <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Amount</th><th>Note</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TRANSACTIONS VIEW -->
+        <section id="transactions" class="card hidden" style="grid-column:span 12">
+          <h2>Transactions</h2>
+
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+            <div class="tag">Filter:</div>
+            <select id="filterType"><option value="all">All</option><option value="income">Income</option><option value="expense">Expense</option></select>
+            <select id="filterCategoryList"><option value="all">All categories</option></select>
+            <input type="date" id="filterFrom" />
+            <input type="date" id="filterTo" />
+            <input type="number" id="filterMin" placeholder="Min" style="width:110px"/>
+            <input type="number" id="filterMax" placeholder="Max" style="width:110px"/>
+            <div style="margin-left:auto;display:flex;gap:8px"><button class="btn" id="applyFilters">Apply</button><button class="btn" id="clearFilters">Clear</button></div>
+          </div>
+
+          <div class="table-container">
+            <table id="txTable">
+              <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Amount</th><th>Note</th><th>Action</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- REPORTS -->
+        <section id="reports" class="card hidden" style="grid-column:span 12">
+          <h2>Reports</h2>
+          <div class="muted-small">Detailed charts & projection</div>
+          <div class="chart-row" style="margin-top:12px">
+            <div class="chart-box card">
+              <div class="muted-small">Expenses by Category</div>
+              <canvas id="categoryChart"></canvas>
+            </div>
+            <div class="chart-box card">
+              <div class="muted-small">Income vs Expense (Monthly)</div>
+              <canvas id="monthlyChart"></canvas>
+            </div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <h2>6-Month Projection</h2>
+            <canvas id="projectionChart"></canvas>
+          </div>
+        </section>
+
+        <!-- GOALS -->
+        <section id="goals" class="card hidden" style="grid-column:span 12">
+          <h2>Goals</h2>
+          <form id="goalForm">
+            <div class="row">
+              <div class="col-3">
+                <label>Goal Name</label>
+                <input id="goalName" placeholder="e.g., Vacation" />
+              </div>
+              <div class="col-2">
+                <label>Target (₹)</label>
+                <input id="goalTarget" type="number" />
+              </div>
+              <div class="col-2">
+                <label>Target Date</label>
+                <input id="goalDate" type="date" />
+              </div>
+              <div class="col-1" style="display:flex;align-items:end">
+                <button class="btn" type="submit">Add</button>
+              </div>
+            </div>
+          </form>
+
+          <div id="goalsList" style="margin-top:12px;display:grid;grid-template-columns:repeat(12,1fr);gap:10px"></div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section id="settings" class="card hidden" style="grid-column:span 12">
+          <h2>Settings</h2>
+          <div style="display:flex;gap:12px;align-items:center">
+            <div>
+              <label>Theme</label>
+              <div style="display:flex;gap:8px;margin-top:6px">
+                <button class="btn" id="themeToggle">Toggle Light/Dark</button>
+              </div>
+            </div>
+            <div>
+              <label>Currency</label>
+              <select id="currencySelect" style="margin-top:6px">
+                <option value="INR">₹ INR</option>
+                <option value="USD">$ USD</option>
+                <option value="EUR">€ EUR</option>
+                <option value="GBP">£ GBP</option>
+              </select>
+            </div>
+            <div style="margin-left:auto">
+              <button class="btn" id="clearAllBtn" style="background:linear-gradient(90deg,var(--warn),#ffb86b)">Clear All Data</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+  /****************************************************************
+   * Personal Finance Dashboard - Single-file final
+   * - Save as index.html and open in browser
+   * - Chart.js used for charts (CDN)
+   ****************************************************************/
+
+  // ---------- Utilities ----------
+  const storage = {
+    get(k, fallback){ try{ const v = localStorage.getItem(k); return v? JSON.parse(v): fallback; }catch(e){return fallback} },
+    set(k,v){ localStorage.setItem(k, JSON.stringify(v)) },
+    remove(k){ localStorage.removeItem(k) }
+  };
+
+  // currency formatter (will update based on settings)
+  let currency = storage.get('pfv_settings', {currency:'INR'}).currency || 'INR';
+  function fmtAmount(v){
+    const locales = {INR:'en-IN', USD:'en-US', EUR:'de-DE', GBP:'en-GB'};
+    const styles = {style:'currency', currency: currency, maximumFractionDigits:2};
+    try{ return new Intl.NumberFormat(locales[currency]||'en-IN', styles).format(v); }catch(e){ return (currency+' '+Number(v).toFixed(2)); }
+  }
+
+  // sample colorful palette for charts
+  const palette = ['#ff6384','#36a2eb','#ffcd56','#4bc0c0','#9966ff','#ff9f40','#8dd3c7','#fdb462'];
+
+  // ---------- App State ----------
+  let transactions = storage.get('pfv_transactions', null);
+  let goals = storage.get('pfv_goals', null);
+  let settings = storage.get('pfv_settings', {theme:'dark', currency:'INR'});
+
+  // first run demo data if empty
+  if (!transactions){ transactions = [
+    {id: id(), date: offsetDate(-2), type:'income', category:'Salary', amount:50000, note:'Monthly salary'},
+    {id: id(), date: offsetDate(-2), type:'expense', category:'Rent', amount:12000, note:''},
+    {id: id(), date: offsetDate(-2), type:'expense', category:'Food', amount:4000, note:'Groceries'},
+    {id: id(), date: offsetDate(-1), type:'income', category:'Freelance', amount:8000, note:'Project'},
+    {id: id(), date: offsetDate(-1), type:'expense', category:'Utilities', amount:2200, note:'Electricity'},
+    {id: id(), date: offsetDate(0), type:'expense', category:'Shopping', amount:3000, note:'Clothes'},
+  ]; storage.set('pfv_transactions', transactions); }
+
+  if (!goals){ goals = [{id:id(), name:'Trip to Goa', target:20000, date: addMonthsStr(6)}]; storage.set('pfv_goals', goals); }
+  if (!settings){ settings = {theme:'dark', currency:'INR'}; storage.set('pfv_settings', settings); }
+
+  currency = settings.currency || 'INR';
+  applyTheme(settings.theme);
+
+  // ---------- Simple helpers ----------
+  function id(){ return Math.random().toString(36).slice(2,9); }
+  function offsetDate(monthsAgo=0){ const d = new Date(); d.setMonth(d.getMonth() + monthsAgo); return d.toISOString().slice(0,10); }
+  function addMonthsStr(n){ const d = new Date(); d.setMonth(d.getMonth()+n); return d.toISOString().slice(0,10); }
+
+  // ---------- DOM refs ----------
+  const navItems = document.querySelectorAll('.nav-item');
+  const views = {dashboard:document.getElementById('dashboard'), transactions:document.getElementById('transactions'), reports:document.getElementById('reports'), goals:document.getElementById('goals'), settings:document.getElementById('settings')};
+  const menuBtn = document.getElementById('menuBtn'), sidebar = document.getElementById('sidebar');
+
+  // header buttons
+  const demoBtn = document.getElementById('demoBtn'), exportBtn = document.getElementById('exportBtn'), importFile = document.getElementById('importFile');
+  const openImport = document.getElementById('openImport'), openExport = document.getElementById('openExport');
+
+  // dashboard quick refs
+  const incomeTotalEl = document.getElementById('incomeTotal'), expenseTotalEl = document.getElementById('expenseTotal'), savingsTotalEl = document.getElementById('savingsTotal');
+  const recentTableBody = document.querySelector('#recentTable tbody');
+
+  // transactions view
+  const txTableBody = document.querySelector('#txTable tbody'), filterCategoryList = document.getElementById('filterCategoryList');
+  const filterEls = {type:document.getElementById('filterType'), category:document.getElementById('filterCategoryList'), from:document.getElementById('filterFrom'), to:document.getElementById('filterTo'), min:document.getElementById('filterMin'), max:document.getElementById('filterMax')};
+  const applyFiltersBtn = document.getElementById('applyFilters'), clearFiltersBtn = document.getElementById('clearFilters');
+
+  // add tx form
+  const txForm = document.getElementById('txForm'); const txType = document.getElementById('txType'); const txCategory = document.getElementById('txCategory'); const txAmount = document.getElementById('txAmount'); const txDate = document.getElementById('txDate'); const txNote = document.getElementById('txNote'); const txReset = document.getElementById('txReset');
+
+  // goals
+  const goalForm = document.getElementById('goalForm'), goalsList = document.getElementById('goalsList');
+
+  // reports charts
+  let miniCategoryChart, miniMonthlyChart, categoryChart, monthlyChart, projectionChart;
+  const miniCategoryCtx = document.getElementById('miniCategory'), miniMonthlyCtx = document.getElementById('miniMonthly'), categoryCtx = document.getElementById('categoryChart'), monthlyCtx = document.getElementById('monthlyChart'), projectionCtx = document.getElementById('projectionChart');
+
+  // settings
+  const themeToggle = document.getElementById('themeToggle'), currencySelect = document.getElementById('currencySelect'), clearAllBtn = document.getElementById('clearAllBtn');
+
+  // ---------- Navigation ----------
+  navItems.forEach(n => n.addEventListener('click', () => {
+    navItems.forEach(x=>x.classList.remove('active')); n.classList.add('active');
+    const v = n.getAttribute('data-view');
+    showView(v);
+  }));
+  function showView(view){
+    Object.keys(views).forEach(k=>views[k].classList.add('hidden'));
+    if (views[view]) views[view].classList.remove('hidden');
+    // when entering reports, refresh charts (makes sure canvas size correct)
+    if (view==='reports') renderCharts(transactions);
+  }
+
+  // mobile menu toggle
+  menuBtn.addEventListener('click', ()=> sidebar.classList.toggle('open'));
+  document.addEventListener('click', (e)=>{ if (window.innerWidth<=980 && !sidebar.contains(e.target) && !menuBtn.contains(e.target)) sidebar.classList.remove('open') });
+
+  // ---------- Rendering ----------
+  function summarize(list){
+    const income = list.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+    const expense = list.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+    const savings = income - expense;
+    return {income,expense,savings};
+  }
+
+  function refreshAll(){
+    // Update totals
+    const totals = summarize(transactions);
+    incomeTotalEl.textContent = fmtAmount(totals.income);
+    expenseTotalEl.textContent = fmtAmount(totals.expense);
+    savingsTotalEl.textContent = fmtAmount(totals.savings);
+
+    // Recent table (last 6)
+    recentTableBody.innerHTML = '';
+    const recent = [...transactions].sort((a,b)=> b.date.localeCompare(a.date)).slice(0,8);
+    recent.forEach(r=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.date}</td><td>${r.type}</td><td>${r.category}</td><td>${fmtAmount(r.amount)}</td><td>${r.note||''}</td>`;
+      recentTableBody.appendChild(tr);
+    });
+
+    // tx table full
+    renderTxTable(transactions);
+
+    // category dropdowns
+    rebuildCategoryFilters();
+
+    // charts
+    renderMiniCharts(transactions);
+    renderCharts(transactions);
+
+    // goals
+    renderGoals();
+  }
+
+  function renderTxTable(list){
+    txTableBody.innerHTML = '';
+    if (!list.length){ txTableBody.innerHTML = `<tr><td colspan="6" class="center muted-small">No transactions</td></tr>`; return; }
+    const rows = [...list].sort((a,b)=> b.date.localeCompare(a.date));
+    rows.forEach(r=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r.date}</td><td>${r.type}</td><td>${r.category}</td><td>${fmtAmount(r.amount)}</td><td>${r.note||''}</td><td><button class="btn" data-del="${r.id}">Delete</button></td>`;
+      txTableBody.appendChild(tr);
+    });
+    // bind deletes
+    txTableBody.querySelectorAll('[data-del]').forEach(btn=> btn.addEventListener('click', (e)=> {
+      const id = e.currentTarget.getAttribute('data-del'); if (confirm('Delete transaction?')) { transactions = transactions.filter(t=>t.id!==id); storage.set('pfv_transactions', transactions); refreshAll(); }
+    }));
+  }
+
+  function rebuildCategoryFilters(){
+    const cats = Array.from(new Set(transactions.map(t=>t.category))).sort();
+    filterCategoryList.innerHTML = '<option value="all">All categories</option>';
+    cats.forEach(c=> filterCategoryList.appendChild(new Option(c,c)));
+    // also ensure txCategory select contains categories
+    const txCatSelect = document.getElementById('txCategory');
+    const existing = Array.from(txCatSelect.options).map(o=>o.value);
+    cats.forEach(c=> { if (!existing.includes(c)) txCatSelect.appendChild(new Option(c,c)); });
+  }
+
+  // ---------- Charts ----------
+  function destroyIf(c){ if (c && typeof c.destroy==='function') c.destroy(); }
+
+  function renderMiniCharts(list){
+    // category pie (expenses)
+    const catTotals = {};
+    list.filter(t=>t.type==='expense').forEach(t=> catTotals[t.category] = (catTotals[t.category]||0)+t.amount);
+    const labels = Object.keys(catTotals), data = Object.values(catTotals);
+    destroyIf(miniCategoryChart);
+    miniCategoryChart = new Chart(miniCategoryCtx, { type:'doughnut', data:{labels, datasets:[{data, backgroundColor: palette}] }, options:{plugins:{legend:{display:false}}, animation:{duration:800}} });
+
+    // monthly bar (income vs expense)
+    const monthly = {};
+    list.forEach(t=>{ const m = t.date.slice(0,7); if (!monthly[m]) monthly[m] = {income:0,expense:0}; monthly[m][t.type] += t.amount; });
+    const months = Object.keys(monthly).sort();
+    const inc = months.map(m=>monthly[m].income), exp = months.map(m=>monthly[m].expense);
+    destroyIf(miniMonthlyChart);
+    miniMonthlyChart = new Chart(miniMonthlyCtx, { type:'bar', data:{labels:months, datasets:[{label:'Income', data:inc, backgroundColor:palette[1]},{label:'Expense', data:exp, backgroundColor:palette[2]}]}, options:{responsive:true, plugins:{legend:{display:false}}, animation:{duration:900}}});
+  }
+
+  function renderCharts(list){
+    // Category Chart
+    const catTotals = {};
+    list.filter(t=>t.type==='expense').forEach(t=> catTotals[t.category] = (catTotals[t.category]||0)+t.amount);
+    const labels = Object.keys(catTotals), data = Object.values(catTotals);
+    destroyIf(categoryChart);
+    categoryChart = new Chart(categoryCtx, { type:'pie', data:{labels, datasets:[{data, backgroundColor:palette}]}, options:{plugins:{legend:{position:'bottom'}}, animation:{duration:800,easing:'easeOutCubic'}} });
+
+    // Monthly Chart
+    const monthly = {};
+    list.forEach(t=>{ const m = t.date.slice(0,7); if (!monthly[m]) monthly[m] = {income:0,expense:0}; monthly[m][t.type] += t.amount; });
+    const months = Object.keys(monthly).sort();
+    const inc = months.map(m=>monthly[m].income), exp = months.map(m=>monthly[m].expense);
+    destroyIf(monthlyChart);
+    monthlyChart = new Chart(monthlyCtx, { type:'bar', data:{labels:months, datasets:[{label:'Income', data:inc, backgroundColor:palette[1]},{label:'Expense', data:exp, backgroundColor:palette[2]}]}, options:{responsive:true, scales:{y:{beginAtZero:true}}, plugins:{legend:{position:'top'}}, animation:{duration:900}} });
+
+    // Projection Chart (6 months based on average monthly saving)
+    const monthlySavings = months.map((m,i)=> (inc[i]||0) - (exp[i]||0));
+    const avg = monthlySavings.length ? monthlySavings.reduce((a,b)=>a+b,0)/monthlySavings.length : 0;
+    const futureLabels = [], projData = [];
+    let base = summarize(list).savings;
+    for (let i=1;i<=6;i++){ const d = new Date(); d.setMonth(d.getMonth()+i); futureLabels.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`); base += avg; projData.push(Number(base.toFixed(2))); }
+    destroyIf(projectionChart);
+    projectionChart = new Chart(projectionCtx, { type:'line', data:{labels:futureLabels, datasets:[{label:'Projected Savings', data:projData, fill:true, tension:0.3, backgroundColor:'rgba(34,211,238,0.12)', borderColor:palette[1], pointRadius:4}] }, options:{responsive:true, scales:{y:{beginAtZero:true}}, plugins:{legend:{display:false}}, animation:{duration:1000}} });
+  }
+
+  // ---------- Filters ----------
+  function applyFilters(list){
+    let arr = [...list];
+    const {type, category, from, to, min, max} = filterEls;
+    if (type.value && type.value!=='all') arr = arr.filter(t=>t.type===type.value);
+    if (category.value && category.value!=='all') arr = arr.filter(t=>t.category===category.value);
+    if (from.value) arr = arr.filter(t=>t.date >= from.value);
+    if (to.value) arr = arr.filter(t=>t.date <= to.value);
+    if (min.value) arr = arr.filter(t=>t.amount >= Number(min.value));
+    if (max.value) arr = arr.filter(t=>t.amount <= Number(max.value));
+    return arr;
+  }
+  applyFiltersBtn.addEventListener('click', ()=> renderTxTable(applyFilters(transactions)));
+  clearFiltersBtn.addEventListener('click', ()=>{ Object.values(filterEls).forEach(el=> el.value = el.tagName==='SELECT' ? 'all' : ''); renderTxTable(transactions); });
+
+  // ---------- Add Transaction ----------
+  // default date today in form
+  txDate.value = new Date().toISOString().slice(0,10);
+
+  txForm.addEventListener('submit', (e)=>{ e.preventDefault();
+    const tx = { id:id(), date: txDate.value || new Date().toISOString().slice(0,10), type: txType.value, category: txCategory.value, amount: Number(txAmount.value)||0, note: txNote.value || '' };
+    if (!tx.amount){ alert('Enter amount'); return; }
+    transactions.push(tx); storage.set('pfv_transactions', transactions); txForm.reset(); txDate.value = new Date().toISOString().slice(0,10); refreshAll(); showView('dashboard');
+  });
+  txReset.addEventListener('click', ()=> txForm.reset());
+
+  // demo button loads a new demo set
+  demoBtn.addEventListener('click', ()=>{
+    if (!confirm('Load demo data (overwrites current transactions)?')) return;
+    transactions = [
+      {id:id(), date: offsetDate(-3), type:'income', category:'Salary', amount:52000, note:'Monthly'},
+      {id:id(), date: offsetDate(-3), type:'expense', category:'Rent', amount:12000, note:''},
+      {id:id(), date: offsetDate(-2), type:'expense', category:'Food', amount:3800, note:'Groceries'},
+      {id:id(), date: offsetDate(-1), type:'income', category:'Freelance', amount:7000, note:'Side project'},
+      {id:id(), date: offsetDate(-1), type:'expense', category:'Travel', amount:2500, note:'Local'},
+      {id:id(), date: offsetDate(0), type:'expense', category:'Shopping', amount:3400, note:'Clothes'}
+    ];
+    storage.set('pfv_transactions', transactions); refreshAll();
+  });
+
+  // ---------- Goals ----------
+  goalForm.addEventListener('submit', (e)=>{ e.preventDefault();
+    const name = document.getElementById('goalName').value.trim(); const target = Number(document.getElementById('goalTarget').value)||0; const date = document.getElementById('goalDate').value;
+    if (!name || !target || !date){ alert('Please fill name, target and date'); return; }
+    goals.push({id:id(), name, target, date}); storage.set('pfv_goals', goals); goalForm.reset(); renderGoals();
+  });
+
+  function renderGoals(){
+    goalsList.innerHTML = '';
+    const currentSavings = summarize(transactions).savings;
+    goals.forEach(g=>{
+      const progress = g.target ? Math.max(0, Math.min(100, Math.round((currentSavings/g.target)*100))) : 0;
+      const daysLeft = Math.ceil((new Date(g.date)-new Date())/(1000*60*60*24));
+      const div = document.createElement('div'); div.className='card'; div.style.gridColumn='span 6';
+      div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>${g.name}</strong><div class="muted-small">Target ${fmtAmount(g.target)} • Due ${g.date} • Days left: ${isFinite(daysLeft)?daysLeft:'—'}</div></div><div><button class="btn small" data-delgoal="${g.id}">Delete</button></div></div><div style="margin-top:10px" class="progress"><span style="width:${progress}%"></span></div><div class="muted-small" style="margin-top:6px">Progress: ${progress}%</div>`;
+      goalsList.appendChild(div);
+    });
+    goalsList.querySelectorAll('[data-delgoal]').forEach(b=> b.addEventListener('click', (e)=> { const id = e.currentTarget.getAttribute('data-delgoal'); if (confirm('Remove goal?')) { goals = goals.filter(x=>x.id!==id); storage.set('pfv_goals', goals); renderGoals(); } }));
+  }
+
+  // ---------- Import / Export ----------
+  exportBtn.addEventListener('click', ()=>{
+    const payload = { transactions, goals, settings };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `finance_${Date.now()}.json`; a.click(); URL.revokeObjectURL(a.href);
+  });
+  openExport.addEventListener('click', ()=> exportBtn.click());
+
+  importFile.addEventListener('change', async (e)=> {
+    const file = e.target.files?.[0]; if (!file) return;
+    const text = await file.text();
+    if (file.name.endsWith('.json')){
+      try{
+        const data = JSON.parse(text);
+        if (Array.isArray(data.transactions)) transactions = data.transactions;
+        if (Array.isArray(data.goals)) goals = data.goals;
+        if (data.settings) settings = data.settings;
+        storage.set('pfv_transactions', transactions); storage.set('pfv_goals', goals); storage.set('pfv_settings', settings);
+        currency = settings.currency || currency; applyTheme(settings.theme || settings.theme);
+        refreshAll(); alert('Import successful');
+      }catch(er){ alert('Invalid JSON'); }
+    } else if (file.name.endsWith('.csv')){
+      // expects header: date,type,category,amount,note
+      const lines = text.trim().split(/\r?\n/).filter(Boolean);
+      const items = lines.slice(1).map(l=>{
+        const parts = l.split(',').map(s=>s.trim());
+        return { id:id(), date:parts[0], type:parts[1], category:parts[2], amount: Number(parts[3]||0), note: parts[4]||'' };
+      });
+      transactions = items; storage.set('pfv_transactions', transactions); refreshAll(); alert('CSV imported');
+    } else {
+      alert('Unsupported file type. Use .json or .csv');
+    }
+    e.target.value = '';
+  });
+  openImport.addEventListener('click', ()=> importFile.click());
+
+  // ---------- Settings ----------
+  function applyTheme(theme){
+    const root = document.documentElement;
+    if (theme === 'light'){ root.classList.add('light'); } else { root.classList.remove('light'); }
+    settings.theme = theme; storage.set('pfv_settings', settings);
+  }
+  themeToggle.addEventListener('click', ()=> {
+    const newTheme = (settings.theme === 'dark') ? 'light' : 'dark';
+    settings.theme = newTheme; storage.set('pfv_settings', settings); applyTheme(newTheme);
+  });
+
+  currencySelect.value = settings.currency || 'INR';
+  currencySelect.addEventListener('change', ()=> {
+    settings.currency = currencySelect.value; storage.set('pfv_settings', settings); currency = settings.currency; refreshAll();
+  });
+
+  clearAllBtn.addEventListener('click', ()=> {
+    if (!confirm('This will erase all transactions and goals. Continue?')) return;
+    transactions = []; goals = []; storage.remove('pfv_transactions'); storage.remove('pfv_goals'); refreshAll(); alert('Data cleared');
+  });
+
+  // ---------- Helpers to initialize UI state ----------
+  function initUI(){
+    // populate filter categories
+    rebuildCategoryFilters();
+    // set currency select
+    currencySelect.value = settings.currency || 'INR';
+    // apply theme
+    applyTheme(settings.theme || 'dark');
+    // attach quick hooks
+    document.getElementById('openExport').addEventListener('click', ()=> exportBtn.click());
+    document.getElementById('openImport').addEventListener('click', ()=> importFile.click());
+    // nav show dashboard initially
+    showView('dashboard');
+  }
+
+  // ---------- Initialize charts & UI ----------
+  initUI();
+  refreshAll();
+
+  // ---------- Utility: Render on load resize so charts resize properly ----------
+  window.addEventListener('resize', ()=> { renderCharts(transactions); renderMiniCharts(transactions); });
+
+  // ---------- end of script ----------
+  </script>
+</body>
+</html>
